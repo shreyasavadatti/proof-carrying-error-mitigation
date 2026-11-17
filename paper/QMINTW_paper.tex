@@ -584,14 +584,14 @@ chosen from live calibration data.
 
 On Cepheus-1-108Q, the broker's calibration ranking selected physical qubits 81,
 90, 99, and 100. Placement and bit-order checks passed, but the independence
-test flagged 5 of 20 qubit--context pairs (\cref{fig:context}a). Most notably,
+test flagged 5 of 20 qubit--context pairs (\cref{fig:context}a). In the largest case,
 preparing $\lvert1\rangle$ on qubit 99 alone caused qubit 90 to report $1$ in
 $55\%$ of shots, compared with $1.7\%$ in all-zero calibration; qubits 81 and
 100 also rose to $3.5\%$ and $5.5\%$ from $0.8\%$. Standard calibration misses
 this effect because all qubits are prepared identically. Because tensor-product
 readout does not hold on this chain, our protocol refused all 12 witnessed
 certificates. Without test circuits, the test-free bound would have issued 12
-certificates based on an invalid readout model. By contrast, the same check on
+certificates based on an invalid readout model. The same check on
 \fez{} shows uniform sub-percent misread rates across contexts
 (\cref{fig:context}b).
 
@@ -654,7 +654,7 @@ their tolerance.}
 
 \textbf{Post-hoc adjustment.} Look-alike tests require noisy reference values
 estimated from published gate error rates. At a $\pm100\%$ gate-error margin,
-three look-alike tests failed on honest hardware data; after observing this, we
+three look-alike tests failed on unmodified hardware data; after observing this, we
 widened their margin to $\pm200\%$ so they could participate in the comparison
 above. Basis-state tests need no gate-error model because their ideal parities
 are exact.
@@ -818,7 +818,7 @@ For an alarm to track a target's unscaled error, it must share the target's gate
 structure. We therefore pair each target with a \emph{matched alarm} built with
 the same two-qubit gates on the same physical edges in the same order, folded
 identically, with single-qubit angles rounded so that the noiseless parity is
-$\pm1$ (for GHZ, a phase gate is inserted). Thus look-alike circuits, which
+$\pm1$ (for GHZ, a phase gate is inserted). Look-alike circuits, which
 \cref{sec:vis} showed are poorly suited to readout checks, are well suited to
 bounding gate-folding bias. Rather than guessing $b$, we set $b$ from the
 matched alarm's certified upper bound on its own residual under the stated
@@ -862,7 +862,7 @@ verification~\cite{mahadev2018}, and accreditation~\cite{ferracin2019,ferracin20
 verify quantum execution, alongside device benchmarks~\cite{magesan2011,cross2019,eisert2020,gheorghiu2019}.
 Several works combine verification or cryptography with error mitigation.
 Mezher, Mills, and Kashefi~\cite{mezher2022} combine trap-based accreditation
-with post-selection to mitigate errors under honest hardware noise. Closest to
+with post-selection to mitigate errors under non-adversarial hardware noise. Closest to
 our threat model, Yang, Kashefi, and Ollivier~\cite{yang2026} verify PEC against
 a malicious server within blind delegated computation, and Lee et
 al.~\cite{lee2026} (Blind-QEM) use zero-knowledge proofs and QPU-signed
@@ -909,7 +909,7 @@ on-device bound, and awaits hardware execution.
 \textbf{Time variation and experimental scope.} Each readout run took place on a
 single day, and the recalibration between Runs D1 and D2 shifted the alarm's
 bias by more than a factor of two. In Run B we widened the look-alike gate-noise
-margin from $\pm100\%$ to $\pm200\%$ after seeing honest failures; Run C did not
+margin from $\pm100\%$ to $\pm200\%$ after seeing failures on unmodified data; Run C did not
 include a look-alike arm, and its drift setting at $Q=16$ needed more than
 $10^4$ shots to give a nontrivial parity bound.
 
