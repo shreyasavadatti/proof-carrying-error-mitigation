@@ -1,0 +1,100 @@
+[
+ {
+  "shots": 100000,
+  "pair_rho": 0.03545072726090709,
+  "gate_rejects": false,
+  "ghz_rho": 0.062424812929728755,
+  "ghz_covered": true
+ },
+ {
+  "shots": 150000,
+  "pair_rho": 0.03139880038481283,
+  "gate_rejects": false,
+  "ghz_rho": 0.05449817036304513,
+  "ghz_covered": true
+ },
+ {
+  "shots": 200000,
+  "pair_rho": 0.029024659579470903,
+  "gate_rejects": false,
+  "ghz_rho": 0.0498543889325798,
+  "ghz_covered": true
+ },
+ {
+  "shots": 300000,
+  "pair_rho": 0.02626420608935994,
+  "gate_rejects": false,
+  "ghz_rho": 0.044439446891625003,
+  "ghz_covered": true
+ },
+ {
+  "shots": 400000,
+  "pair_rho": 0.024643717544689858,
+  "gate_rejects": false,
+  "ghz_rho": 0.0412558972718137,
+  "ghz_covered": true
+ },
+ {
+  "shots": 500000,
+  "pair_rho": 0.023548554943556933,
+  "gate_rejects": false,
+  "ghz_rho": 0.039102249130918025,
+  "ghz_covered": false
+ },
+ {
+  "shots": 600000,
+  "pair_rho": 0.02274550530709458,
+  "gate_rejects": false,
+  "ghz_rho": 0.037522292614585985,
+  "ghz_covered": false
+ },
+ {
+  "shots": 800000,
+  "pair_rho": 0.02162657052890269,
+  "gate_rejects": false,
+  "ghz_rho": 0.03527731251282385,
+  "ghz_covered": false
+ },
+ {
+  "shots": 1200000,
+  "pair_rho": 0.020311245131088524,
+  "gate_rejects": false,
+  "ghz_rho": 0.03262934137822184,
+  "ghz_covered": false
+ },
+ {
+  "shots": 1600000,
+  "pair_rho": 0.019533392677433564,
+  "gate_rejects": false,
+  "ghz_rho": 0.031060023026187683,
+  "ghz_covered": false
+ },
+ {
+  "shots": 2400000,
+  "pair_rho": 0.018616705974513675,
+  "gate_rejects": false,
+  "ghz_rho": 0.029207383073964317,
+  "ghz_covered": false
+ },
+ {
+  "shots": 3200000,
+  "pair_rho": 0.01807333293350149,
+  "gate_rejects": true,
+  "ghz_rho": 0.02810755104125289,
+  "ghz_covered": false
+ },
+ {
+  "shots": 4800000,
+  "pair_rho": 0.017431772660093214,
+  "gate_rejects": true,
+  "ghz_rho": 0.02680735206005118,
+  "ghz_covered": false
+ },
+ {
+  "shots": 6400000,
+  "pair_rho": 0.017050864058045734,
+  "gate_rejects": true,
+  "ghz_rho": 0.026034548568042763,
+  "ghz_covered": false
+ }
+]

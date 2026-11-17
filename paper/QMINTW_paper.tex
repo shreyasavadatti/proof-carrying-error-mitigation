@@ -1,0 +1,952 @@
+\documentclass[conference,10pt]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amsthm}
+\usepackage{iftex}
+\ifPDFTeX            % pdfLaTeX (e.g. Overleaf default)
+  \usepackage[T1]{fontenc}
+  \usepackage{newtxtext,newtxmath}
+\else                % XeLaTeX / LuaLaTeX / Tectonic
+  \usepackage{newtxmath}
+  \usepackage[no-math]{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular,
+    BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setmonofont{texgyrecursor}[Extension=.otf, UprightFont=*-regular,
+    BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\fi
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,shapes.geometric}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+
+% ------------------------------------------------------------- theorems
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{theorem}{Theorem}{Theorems}
+
+% ------------------------------------------------------------- notation
+\newcommand{\Vro}{V}
+\newcommand{\eblind}{\varepsilon_{\mathrm{blind}}}
+\newcommand{\rcal}{\rho_{\mathrm{cal}}}
+\newcommand{\rstat}{\rho_{\mathrm{stat}}}
+\newcommand{\Llab}{L_{\mathrm{lab}}}
+\newcommand{\fez}{\texttt{ibm\_fez}}
+\definecolor{qblue}{HTML}{1F5FBF}
+\definecolor{qorange}{HTML}{E66A2C}
+\definecolor{qaqua}{HTML}{1A9E77}
+\definecolor{qred}{HTML}{C0392B}
+\definecolor{qgray}{HTML}{666666}
+\definecolor{boxbg}{HTML}{F3F6FB}
+
+\begin{document}
+
+\title{Proof-Carrying Error Mitigation: Verifiable Error Bars for Quantum Cloud Results}
+
+\author{
+\IEEEauthorblockN{Shreya Savadatti}
+\IEEEauthorblockA{\textit{Information Networking Institute}\\
+\textit{Carnegie Mellon University}\\
+Pittsburgh, PA, USA}
+\and
+\IEEEauthorblockN{Elias Towe}
+\IEEEauthorblockA{\textit{Electrical and Computer Engineering}\\
+\textit{Materials Science and Engineering}\\
+\textit{Carnegie Mellon University}\\
+Pittsburgh, PA, USA}
+}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+Current quantum processors are noisy, so cloud services often apply \emph{error
+mitigation} before returning a result. Because this classical post-processing
+runs on the provider's side, a user cannot tell from the returned number alone
+whether a software bug, an outdated calibration, or a dishonest service has
+shifted the answer. We make mitigated results \emph{proof-carrying}: along with
+each estimate, the service returns an error bar and a short dual certificate
+that the user checks in exact rational arithmetic, in time linear in the
+certificate size, without trusting the service, its software, or its solver. The
+error bar becomes tighter when the user includes \emph{test circuits} with known
+ideal answers. A common heuristic is to make these test circuits look like the
+target circuit. We prove that this heuristic fails for readout errors: out of
+the $2Q$ readout error rates of a $Q$-qubit register, the first-order
+sensitivity of any mitigated parity lies in one fixed $(Q{+}1)$-dimensional
+subspace, while the remaining $Q{-}1$ directions cannot be detected by any test
+circuit and cannot shift any mitigated parity. The $Q{+}1$ computational basis
+states with at most one flipped qubit span the visible subspace. We test the
+protocol on two superconducting processors. On Rigetti Cepheus-1-108Q, the test
+circuits detected strong readout crosstalk that standard two-state calibration
+cannot see, and the protocol refused to certify. On IBM \fez{}, all four
+predictions fixed before the run held: zero blind region versus $0.6$--$28.7\%$
+for workload-like tests, error bars up to $57\%$ tighter, rejection of a
+calibration misreport that shifted a GHZ estimate by $6.6$ standard errors while
+passing every workload-like test, and a measured visible rank of $Q{+}1$ at
+$8$, $12$, and $16$ qubits using $17$ circuits where full calibration requires
+$65{,}536$. We also extend the certificate to zero-noise extrapolation. Across
+two hardware runs every certificate covered the true value, though a bootstrap
+analysis shows that coverage relied on statistical slack because the declared
+curve-fit bias was too small. We explain why a small generic alarm circuit did
+not track the target after device recalibration, and describe a
+structure-matched alarm designed to fix this.
+\end{abstract}
+
+\begin{IEEEkeywords}
+quantum computing, error mitigation, verifiable computation, certificates,
+readout error, zero-noise extrapolation, cloud security
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+
+Present-day quantum processors~\cite{preskill2018} misread qubits a few percent
+of the time and accumulate gate errors as circuits grow deeper. Because full
+fault tolerance is not yet available at useful problem sizes, most experiments
+rely on \emph{error mitigation}: classical post-processing that reduces bias at
+the cost of extra circuit runs and larger statistical variance~\cite{cai2023,temme2017,li2017,endo2018,kim2023}.
+Two methods are widely used. \emph{Readout-error mitigation} estimates per-qubit
+misread rates from calibration circuits and inverts the resulting confusion
+matrix~\cite{bravyi2021,nation2021,maciejewski2020}. \emph{Zero-noise
+extrapolation} (ZNE) runs a circuit at several intentionally increased noise
+levels, for instance by folding each two-qubit gate $G$ into $GG^{\dagger}G$,
+and fits a curve back to zero noise~\cite{temme2017,kandala2019,giurgica2020}.
+
+\textbf{The trust gap.} When a job runs on a cloud platform, this post-processing
+is often hidden behind an API. The user submits circuits and receives an
+expectation value, while calibration tables, noise-scale labels, and fitting
+choices remain on the server. If calibration metadata has drifted from the
+state of the hardware, or if a bug or adversary perturbs those inputs, the
+output shifts even though every returned file looks internally
+consistent~\cite{zhang2026}. Mitigation also magnifies input errors: three-point
+Richardson extrapolation uses weights whose magnitudes sum to $3.5$, so small
+shifts at the inputs can produce a much larger shift at the output. Existing
+verification protocols~\cite{bfk2009,fitzsimons2017,mahadev2018,gheorghiu2019}
+verify the quantum execution itself, typically with substantial overhead or
+quantum-capable clients, whereas audit-log frameworks~\cite{qcivet2026} record
+what code ran without bounding how much the numerical answer could have moved.
+
+\textbf{Approach.} Following proof-carrying code~\cite{necula1997} and
+certifying algorithms~\cite{mcconnell2011}, we have the service perform the
+optimization and return a short proof that is cheap for the user to check.
+Alongside the mitigated estimate $\hat\mu$, the service returns an error bar
+$\rho$ and a dual multiplier vector $\lambda$ certifying that
+$\lvert\hat\mu-\mu^\star\rvert\le\rho$ for all pipeline deviations within
+user-declared bounds (\cref{fig:overview}). The user recomputes $\rho(\lambda)$
+from the raw counts in exact rational arithmetic. Because any $\lambda\ge0$ gives
+a valid upper bound, an inaccurate or malicious solver can make the error bar
+wider, but cannot make it smaller than the true worst-case shift.
+
+\textbf{Choosing test circuits.} To tighten $\rho$, the user includes \emph{test
+circuits} whose noiseless answers are known in advance. Any pipeline error that
+shifts the target must stay consistent with the observed test results. A
+standard rule of thumb, motivated by trap-circuit verification and
+Clifford-data regression~\cite{czarnik2021,lowe2021}, is to build test circuits
+that resemble the target circuit so that they see similar noise. We show that
+resemblance is the wrong criterion for readout mitigation. What matters is
+whether the test circuits span the parameter directions that can move the
+mitigated output, and for tensor-product readout we find those directions in
+closed form.
+
+\textbf{Contributions.}
+\begin{itemize}
+\item \emph{Checkable error bars for mitigation} (\cref{sec:cert}). We write the
+worst-case shift from bounded pipeline deviations as a linear program and verify
+any dual witness $\lambda\ge0$ in exact rational arithmetic in
+$O(\mathrm{nnz}\,G)$ operations, combined with finite-sample confidence bounds.
+\item \emph{Readout visibility theorem} (\cref{sec:vis}). Under tensor-product
+readout, every first-order readout sensitivity of a mitigated parity lies in a
+single $(Q{+}1)$-dimensional subspace of the $2Q$-dimensional rate space. The
+other $Q{-}1$ directions affect neither any test nor any target. The $Q{+}1$
+basis states with at most one flipped qubit span this subspace, need no
+two-qubit gates or classical simulation, and extend to general diagonal
+Hamiltonians.
+\item \emph{Cloud hardware protocol and readout experiments}
+(\cref{sec:protocol,sec:results}). Our protocol checks physical qubit placement
+and bit ordering, brackets each job with calibrations, and uses the same $Q{+}1$
+circuits to test whether readout is independent across qubits. On Rigetti
+Cepheus-1-108Q it caught strong readout crosstalk and refused to certify; on IBM
+\fez{} it confirmed four predictions fixed before the run and scaled to 16 qubits.
+\item \emph{Certified ZNE and hardware diagnosis} (\cref{sec:zne}). We extend
+the bound to gate-folding ZNE and run it twice on \fez{}. Every certificate
+covered the ideal value, but bootstrap resampling shows that our declared
+curve-fit bias was exceeded on both days and that a two-qubit alarm circuit
+stopped tracking the four-qubit target after recalibration. We implement a
+structure-matched alarm to address this.
+\end{itemize}
+
+% ----------------------------------------------------------- Figure 1
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\small, >={Stealth[length=2.2mm]},
+  user/.style={draw=qblue, fill=boxbg, rounded corners=3pt, align=center,
+               minimum height=1.25cm, line width=0.7pt},
+  stage/.style={draw=qgray, fill=white, rounded corners=2pt, align=center,
+               minimum height=0.95cm, text width=1.75cm, font=\footnotesize},
+  outc/.style={rounded corners=3pt, align=center, minimum height=0.8cm,
+               text width=2.8cm, font=\footnotesize, line width=0.6pt},
+  arr/.style={->, thick, draw=black!65},
+  lab/.style={font=\scriptsize, align=center, text=black!70}]
+\node[user, text width=2.6cm] (user) at (0,0)
+  {\textbf{User}\\target circuit\\$+\;Q{+}1$ basis-state tests};
+\node[stage] (hw)  at (3.7,0)  {Quantum\\hardware};
+\node[stage] (cal) at (6.0,0)  {Readout\\calibration};
+\node[stage] (mit) at (8.3,0)  {Mitigation\\(readout, ZNE)};
+\node[stage] (lp)  at (10.6,0) {Solve LP,\\emit certificate};
+\begin{scope}[on background layer]
+\node[draw=qred, dashed, fill=qred!4, rounded corners=4pt, inner sep=6pt,
+      fit=(hw)(cal)(mit)(lp)] (svc) {};
+\end{scope}
+\node[font=\footnotesize\bfseries, text=qred, anchor=south] at (svc.north)
+     {Cloud service: untrusted (bugs, stale calibration, tampering)};
+\node[user, text width=3.3cm] (ver) at (9.6,-2.55)
+     {\textbf{Verifier} (user's laptop)\\recomputes $\rho(\lambda)$ exactly\\in rational arithmetic};
+\node[outc, draw=qaqua, fill=qaqua!8] (acc) at (14.0,-1.98)
+     {\textbf{Accept:} $\lvert\hat\mu-\mu^\star\rvert\le\rho$\\with prob.\ $\ge1-\beta$};
+\node[outc, draw=qorange, fill=qorange!8] (ref) at (14.0,-3.12)
+     {\textbf{Refuse:} a check failed\\(fail closed)};
+\draw[arr] (user) -- node[lab, above]{circuits} (svc.west |- user);
+\draw[arr] (hw) -- (cal);
+\draw[arr] (cal) -- (mit);
+\draw[arr] (mit) -- (lp);
+\draw[arr] (lp.south) -- node[lab, right, xshift=1pt]{$\hat\mu,\ \rho,\ \lambda$,\\raw counts} (lp.south |- ver.north);
+\draw[arr] (user.south) |- node[lab, above, pos=0.72]{declared limits $(\epsilon_{\mathrm{cal}},\ \epsilon_{\mathrm{lab}},\ b,\ \beta)$} (ver.west);
+\draw[arr] (ver.east) -- (acc.west);
+\draw[arr] (ver.east) -- (ref.west);
+\end{tikzpicture}
+\caption{Overview of proof-carrying error mitigation. The user submits the
+target circuit together with $Q{+}1$ basis-state test circuits. The service runs
+all circuits, applies error mitigation, and solves a linear program whose dual
+vector $\lambda$ serves as a certificate. On a laptop, the user recomputes
+$\rho(\lambda)$ in exact rational arithmetic from the raw counts and declared
+limits. Any $\lambda\ge0$ gives a valid upper bound, so the solver is not
+trusted.}
+\label{fig:overview}
+\end{figure*}
+
+% =====================================================================
+\section{Background}\label{sec:background}
+
+\textbf{Readout errors.} For qubit $q$, let $p_0^{(q)}$ be the probability of
+reading $1$ when $\lvert0\rangle$ was prepared, and $p_1^{(q)}$ the probability
+of reading $0$ when $\lvert1\rangle$ was prepared. A $Q$-qubit register has $2Q$
+such rates. Under the \emph{tensor-product} readout model, errors on different
+qubits act independently, so the $2^Q\times 2^Q$ confusion matrix factors as
+$A=\bigotimes_q A_q$ with
+$A_q=\bigl(\begin{smallmatrix}1-p_0^{(q)} & p_1^{(q)}\\ p_0^{(q)} & 1-p_1^{(q)}\end{smallmatrix}\bigr)$,
+and readout mitigation applies $A_q^{-1}$ to each qubit~\cite{bravyi2021}.
+Standard calibration estimates these rates from just two circuits: all qubits
+prepared in $\lvert0\rangle$, and all prepared in $\lvert1\rangle$. Multiplexed
+readout resonators can introduce state-dependent crosstalk across qubits,
+violating this tensor-product assumption~\cite{heinsoo2018,maciejewski2021}.
+
+\textbf{Expectation values.} We consider diagonal Pauli observables
+$Z_m=\prod_{q\in m}Z_q$ on a subset $m\subseteq[Q]$ of qubits, where $m=[Q]$ is
+the full parity $Z^{\otimes Q}$. With $D_q=1-p_0^{(q)}-p_1^{(q)}$, the
+readout-corrected expectation of $Z^{\otimes Q}$ is a multilinear function of
+the empirical bitstring distribution $\hat p$ formed from the per-qubit row
+$(1,-1)A_q^{-1}=\bigl(1-p_1^{(q)}+p_0^{(q)},\,-(1-p_0^{(q)}+p_1^{(q)})\bigr)/D_q$.
+
+\textbf{Zero-noise extrapolation.} Unitary gate folding replaces each two-qubit
+gate $G$ by $G(G^{\dagger}G)^{(c-1)/2}$ for odd integers $c$, keeping the ideal
+unitary unchanged while increasing gate noise by roughly a factor of $c$. From
+measurements at $c\in\{1,3,5\}$, quadratic Richardson extrapolation forms
+$\hat\mu=\sum_j w_j\hat\mu_j$ with weights $w=(1.875,-1.25,0.375)$, for which
+$\sum_j\lvert w_j\rvert=3.5$ and $\lVert w\rVert_2\approx2.28$.
+
+\textbf{Test circuits.} Adding circuits with known outcomes to check a noisy or
+untrusted execution goes back to blind verification~\cite{bfk2009,fitzsimons2017}
+and accreditation~\cite{ferracin2019,ferracin2021}. A common way to build a
+known-answer circuit from a variational circuit is to round its rotation angles
+to multiples of $\pi/2$, yielding a near-Clifford circuit of identical gate
+layout~\cite{czarnik2021}. We refer to these as \emph{look-alike}
+(workload-matched) tests.
+
+% =====================================================================
+\section{Threat Model}\label{sec:threat}
+
+\textbf{Setup.} The user submits a target circuit and $k$ test circuits. The
+service executes them (at one or more noise scales), runs calibration circuits,
+and returns raw shot counts together with the mitigated expectation value.
+
+\textbf{Adversary and fault model.} We consider deviations in the classical
+mitigation pipeline, whether caused by software bugs, stale calibrations, or an
+adversary inside the service~\cite{zhang2026,das2025}. The service may alter
+reported calibration rates, noise-scale labels, or fitting choices, provided
+every check run by the user still passes. The user specifies uncertainty bounds
+ahead of time, such as $\lvert\Delta p_{0,1}^{(q)}\rvert\le\epsilon_{\mathrm{cal}}=0.02$
+on each readout rate and a $10\%$ relative tolerance on added gate noise. The
+certificate bounds the largest bias in $\hat\mu$ compatible with those bounds
+and the observed counts. Test circuits do not need to be hidden from the
+service: per-circuit slack in the linear program accounts for bounded
+differences between circuits, which allows simple, recognizable basis-state
+tests.
+
+\textbf{What the user trusts.} The user trusts its own classical verifier, the
+declared uncertainty bounds, and standard finite-sample concentration
+inequalities. It does not trust the quantum hardware, the provider's mitigation
+code, the linear-programming solver, or floating-point arithmetic during
+verification.
+
+\textbf{Out of scope.} Modifications to the circuit before shots are taken, such
+as noise-induced backdoors that bias the samples feeding zero-noise
+extrapolation~\cite{chu2026}, produce authentic samples of a different circuit and cannot be detected from count
+transcripts alone. Cross-tenant hardware side channels~\cite{saki2020crosstalk}
+are also outside our scope.
+
+% =====================================================================
+\section{The Certificate}\label{sec:cert}
+
+Let $\theta\in\mathbb R^{d}$ denote the unknown pipeline errors, such as the
+difference between reported and true readout rates. To first order, $\theta$
+shifts the mitigated target value by $g^{\top}\theta$, where $g$ is the gradient
+of the mitigated estimator with respect to $\theta$. Each test circuit constrains
+$\theta$: its mitigated value must match its known ideal value within a
+statistical tolerance plus a bound on nonlinear terms. Finding the worst-case
+target shift consistent with all tests reduces to the linear program
+\begin{equation}\label{eq:lp}
+\rho^\star=\max_x\bigl\{\,c^{\top}x \;:\; Gx\le h,\ \lvert x_j\rvert\le B_j\,\bigr\},
+\end{equation}
+where $x$ collects $\theta$ and per-circuit slacks, $c$ encodes $g$, $G$ and $h$
+come from the test-circuit residuals and tolerances, and $B_j$ are the declared
+box limits. A separate per-circuit term bounds the second-order Taylor remainder
+left out of the linear model.
+
+\begin{proposition}[Checkable error bar]\label{prop:dual}
+For any vector $\lambda\ge0$,
+\[
+\rho(\lambda)=\lambda^{\top}h+\sum_j B_j\,\bigl\lvert c_j-(G^{\top}\lambda)_j\bigr\rvert
+\;\ge\;\rho^\star .
+\]
+\end{proposition}
+\begin{proof}
+For every feasible $x$, $c^{\top}x=\lambda^{\top}Gx+(c-G^{\top}\lambda)^{\top}x
+\le\lambda^{\top}h+\sum_j\lvert c_j-(G^{\top}\lambda)_j\rvert B_j$, since
+$\lambda\ge0$, $Gx\le h$, and $\lvert x_j\rvert\le B_j$.
+\end{proof}
+
+The service solves~\eqref{eq:lp} numerically and sends $\lambda$. The user
+evaluates $\rho(\lambda)$ in exact rational arithmetic in a single pass over the
+nonzeros of $G$, without running a solver. Because \cref{prop:dual} holds for
+every $\lambda\ge0$, a buggy or adversarial solver can only return a looser
+error bar, never an invalid one~\cite{neumaier2004,jansson2004}. Sensitivities
+are computed from closed-form partial derivatives rather than finite
+differences. In our hardware runner, the second-order remainder is bounded over
+the declared box on a dense grid with a $1\%$ safety margin, and the final dual
+bound $\rho(\lambda)$ is rechecked in exact rational arithmetic (an
+outward-rounded interval implementation~\cite{moore2009}, tested in simulation,
+changed radii by $0.022\%$). In that same simulation the grid heuristic fell
+below the exact supremum in 11 of 48 settings, by at most $0.09\%$ of the
+remainder term and only at the largest calibration tolerance, so we treat the
+hardware remainder as a close estimate rather than a proven enclosure.
+
+\textbf{Statistical tolerances.} Test-circuit and target tolerances use the
+empirical Bernstein bound~\cite{mp2009}, which avoids Gaussian assumptions and is
+much tighter than Hoeffding's bound~\cite{hoeffding1963} when per-shot outcomes
+have low variance, as on basis states. Readout calibration intervals use exact
+Clopper--Pearson bounds~\cite{cp1934} taken over the union of start-of-job and
+end-of-job calibration runs. Splitting the failure budget $\beta=0.05$ across
+all events by a union bound guarantees simultaneous coverage with probability at
+least $95\%$.
+
+% =====================================================================
+\section{Which Test Circuits Matter}\label{sec:vis}
+
+A $Q$-qubit device has $2Q$ readout error rates. At first glance, certifying
+readout mitigation seems to require pinning down all $2Q$ rates. We show that
+no set of parity tests can recover all $2Q$ rates, and that none needs to.
+
+\subsection{The visible subspace}
+
+In the basis $\{(1,1),(1,-1)\}$, each qubit's mitigation row can be written as
+\begin{equation}\label{eq:decomp}
+v_q=\alpha_q(1,1)+\beta_q(1,-1),\;
+\alpha_q=\frac{p_0^{(q)}-p_1^{(q)}}{D_q},\;
+\beta_q=\frac{1}{D_q}
+\end{equation}
+Expanding the tensor product over all $Q$ qubits gives
+$\mu=\sum_{S\subseteq[Q]}c_S\langle Z_S\rangle$ with
+$c_S=\prod_{q\in S}\beta_q\prod_{q\notin S}\alpha_q$. Singling out any qubit $q$
+splits this sum into $\mu=\alpha_qX_q+\beta_qY_q$, where $X_q$ sums the terms
+with $q\notin S$ and $Y_q$ sums those with $q\in S$.
+
+\begin{lemma}[Readout factorization]\label{lem:fact}
+$\bigl(\partial\mu/\partial p_0^{(q)},\partial\mu/\partial p_1^{(q)}\bigr)^{\!\top}
+=M_q(X_q,Y_q)^{\!\top}$, where $M_q$ is the $2\times2$ Jacobian of
+$(\alpha_q,\beta_q)$ with respect to $(p_0^{(q)},p_1^{(q)})$ and
+$\det M_q=2/D_q^{3}\neq0$.
+\end{lemma}
+
+By \cref{lem:fact}, the gradient of $\mu$ is an invertible block-diagonal
+transform of the $2Q$ state features $(X_1,Y_1,\dots,X_Q,Y_Q)$. Those features
+satisfy linear identities across qubits.
+
+\begin{theorem}[Only $Q{+}1$ directions matter]\label{thm:vis}
+Under tensor-product readout with $D_q\neq0$ for all $q$, the first-order
+readout sensitivity vector of the mitigated parity of any state, whether target
+or test, lies in one fixed subspace $\Vro\subseteq\mathbb R^{2Q}$ of dimension
+$Q+1$. Any matrix of test sensitivities therefore has rank at most $Q+1$, and
+its kernel always contains the $(Q{-}1)$-dimensional orthogonal complement
+$\Vro^{\perp}$.
+\end{theorem}
+\begin{proof}
+Because $\mu=\alpha_qX_q+\beta_qY_q$ equals the same scalar $\mu$ for every
+$q\in\{1,\dots,Q\}$, equating the expression for each $q\ge2$ with that for
+$q=1$ gives $Q-1$ homogeneous linear equations on $(X_1,Y_1,\dots,X_Q,Y_Q)$.
+Each equation involves a distinct pair of qubit blocks, so the $Q-1$ equations
+are linearly independent. The feature vectors thus lie in a subspace of
+dimension $2Q-(Q-1)=Q+1$, and \cref{lem:fact} maps this subspace invertibly to
+$\Vro$.
+\end{proof}
+
+\begin{corollary}[Invisible directions are harmless]\label{cor:harmless}
+Because the target gradient $g$ also lies in $\Vro$, every perturbation
+$\delta\in\Vro^{\perp}$ satisfies $g^{\top}\delta=0$. Full recovery of all $2Q$
+readout rates is therefore neither possible nor needed: a family of test
+circuits covers every first-order readout shift if and only if its sensitivity
+rows span $\Vro$.
+\end{corollary}
+
+\Cref{fig:geometry} shows the resulting split. Perturbations in $\Vro^{\perp}$
+cannot be seen by parity tests, but they also leave every mitigated parity
+unchanged to first order. Risk comes only from directions inside $\Vro$ that a
+poorly chosen test set fails to span. We measure this gap by the \emph{blind
+region} $\eblind$, defined as the fraction of the target sensitivity norm lying
+outside the span of the resolvable test directions.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=2mm]}]
+  % plane V
+  \fill[qblue!8] (-0.3,-0.4) -- (5.3,-0.4) -- (6.3,1.65) -- (0.7,1.65) -- cycle;
+  \draw[qblue!60, line width=0.6pt] (-0.3,-0.4) -- (5.3,-0.4) -- (6.3,1.65) -- (0.7,1.65) -- cycle;
+  \node[qblue, anchor=south east] at (6.3,1.68) {visible subspace $V$, $\dim=Q{+}1$};
+  % perpendicular axis
+  \draw[->, qgray, thick] (1.35,0.55) -- (1.35,2.6);
+  \draw[qgray, thick, dashed] (1.35,0.55) -- (1.35,-0.4);
+  \node[qgray, align=left, anchor=west] at (1.48,2.35)
+    {$V^{\perp}$, $\dim=Q{-}1$:\\[-1pt]invisible \emph{and} harmless};
+  % look-alike span
+  \draw[very thick, qorange] (1.35,0.55) -- (3.75,0.55);
+  \node[qorange, anchor=north, align=center] at (3.0,-0.45)
+    {look-alike tests span only part of $V$};
+  % target gradient
+  \draw[->, very thick, qred] (1.35,0.55) -- (3.75,1.32)
+    node[midway, above, sloped, font=\scriptsize]{target sensitivity $g$};
+  % projection + blind component
+  \draw[->, thick, qred, dashed] (3.75,0.55) -- (3.75,1.29)
+    node[midway, right, xshift=2pt, font=\scriptsize]{blind part};
+  % basis states callout inside clear lower-right area of V
+  \node[qblue, align=left, anchor=south east, font=\scriptsize] at (5.35,-0.32)
+    {$Q{+}1$ basis states\\[-1pt]span all of $V$};
+\end{tikzpicture}}
+\caption{Geometry of \cref{thm:vis}. The $2Q$-dimensional readout-error space
+splits into a $(Q{+}1)$-dimensional subspace $V$ containing all target and test
+sensitivities, and its orthogonal complement $V^{\perp}$, which affects neither
+tests nor targets to first order. Look-alike tests can miss directions inside
+$V$ (blind part), whereas the $Q{+}1$ basis-state tests span all of $V$.}
+\label{fig:geometry}
+\end{figure}
+
+\subsection{Basis-state test circuits}
+
+Computational basis states need at most one single-qubit $X$ gate, have exact
+ideal parities ($\pm1$), and are unaffected by two-qubit gate folding. Up to an
+overall sign, the feature vector of $\lvert b\rangle$ is
+$F(b)=\bigl(s_1,D_1(1-s_1\alpha_1),\dots,s_Q,D_Q(1-s_Q\alpha_Q)\bigr)$, where
+$s_q=(-1)^{b_q}$.
+
+\begin{proposition}[Basis-state completeness]\label{prop:construct}
+Under nondegenerate tensor-product readout, the $Q+1$ circuits preparing
+$\lvert0\cdots0\rangle$ and $X_q\lvert0\cdots0\rangle$ for $q=1,\dots,Q$ have
+sensitivity vectors that span $\Vro$.
+\end{proposition}
+\begin{proof}
+Subtracting $F(0)$ from $F(e_q)$ gives zero outside qubit $q$'s block and
+$-2(1,-D_q\alpha_q)$ inside it, yielding $Q$ independent vectors. Because the
+block-$q$ entry of $F(0)$ differs from $(1,-D_q\alpha_q)$ by $(0,D_q)\neq0$,
+$F(0)$ is independent of those $Q$ differences. The $Q+1$ vectors therefore span
+a $(Q+1)$-dimensional space, which equals $\Vro$ by \cref{thm:vis}.
+\end{proof}
+
+These tests use $Q+1$ circuits instead of the $2^Q$ circuits needed to measure
+the full confusion matrix, and require no classical circuit simulation. Across
+96 simulated runs covering VQE, QAOA, Trotterized Ising, and Clifford circuits,
+look-alike tests on VQE left $21$--$76\%$ of the target direction blind, whereas
+the basis-state family left $0\%$ and matched a greedy search over a 25-circuit
+pool within sampling noise. Comparing $\eblind$ at infinite shots and at the
+actual shot count also classifies each job before execution as
+\emph{geometry-limited} (insufficient test directions),
+\emph{statistics-limited} (too few shots), or \emph{model-limited} (dominated by
+calibration uncertainty).
+
+\subsection{Extensions}
+
+\textbf{Diagonal Hamiltonians.} For a masked observable $Z_m$, unmeasured qubits
+drop out and the visible subspace has dimension $\lvert m\rvert+1$. Consequently,
+for any diagonal Hamiltonian $H=\sum_t w_tZ_{m_t}$ supported on
+$s=\bigcup_t m_t$, running the $\lvert s\rvert+1$ basis-state circuits once and
+evaluating each term $Z_{m_t}$ on the saved bitstrings covers the readout
+sensitivity of $H$ without increasing the circuit count as terms are added. This
+is useful for QAOA: at odd $Q$, $X^{\otimes Q}$ symmetry forces
+$\langle Z^{\otimes Q}\rangle=0$ for every angle choice, making full parity
+unusable as a check while the QAOA cost sum $\sum_{(i,j)}Z_iZ_j$ remains
+certifiable.
+
+\textbf{Testing readout independence.} Two-state calibration prepares all qubits
+in $\lvert0\rangle$ or all in $\lvert1\rangle$, so a qubit is never observed next
+to a neighbour in the opposite state. Our single-flip circuits prepare each
+qubit in $\lvert1\rangle$ while its neighbours remain in $\lvert0\rangle$.
+Comparing each qubit's misread rate across these preparations using
+Bonferroni-corrected Clopper--Pearson intervals directly tests the
+tensor-product assumption without adding circuits or assuming a gate-error
+model. In simulated crosstalk of $0.02$, this check caught $40/40$ runs at
+$10^4$ shots with $0/120$ false alarms at zero crosstalk.
+
+% =====================================================================
+\section{Hardware Protocol}\label{sec:protocol}
+
+Because a cloud user does not control server-side compilation or calibration,
+our protocol checks its assumptions from returned metadata and counts, and
+refuses to certify whenever a check fails:
+\begin{enumerate}
+\item \textbf{Qubit placement.} Circuits are compiled onto a chosen physical
+chain and the compiled instructions are checked to verify that all circuits used
+those exact physical qubits.
+\item \textbf{Bracketing calibration.} Calibration pairs run at both the start
+and end of each batch; taking the union of their confidence intervals accounts
+for slow drift during execution.
+\item \textbf{Bit ordering.} The single-flip circuits identify which classical
+register bit corresponds to each physical qubit as an arbitrary permutation.
+\item \textbf{Readout independence.} If any qubit's misread rate shifts
+significantly when a neighbour is flipped, tensor-product readout fails and the
+protocol aborts certification.
+\item \textbf{Calibration modes.} Each dataset is analysed under three promises:
+\emph{fresh} (in-batch calibration intervals), \emph{drift} (allowing each rate
+to move by up to $0.02$, modeling a stale calibration that only test circuits
+can narrow), and \emph{published} (using the provider's reported readout error).
+\end{enumerate}
+
+\textbf{Pre-run rehearsal and predictions.} Before touching hardware, we ran the
+complete pipeline on a simulated processor with $20\%$ calibration drift across
+8 random device instances; all 288 resulting certificates covered the true
+mitigation error (maximum error-to-bound ratio $0.57$). Before running on
+hardware we fixed four predictions:
+\textbf{(P1)} basis-state tests have $\eblind=0$ while look-alike tests have
+$\eblind>0$; \textbf{(P2)} basis-state tests give larger error-bar reductions in
+the drift mode; \textbf{(P3)} a worst-case calibration misreport that passes all
+look-alike tests is rejected by basis-state tests; and \textbf{(P4)} compiled
+circuits stay on the requested physical qubits.
+
+\begin{table}[t]
+\centering
+\caption{Summary of hardware runs. Raw shot counts were saved before analysis,
+and all numbers in the paper are recomputed offline from those files.}
+\label{tab:runs}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccl@{}}
+\toprule
+Run & Device (2026) & $Q$ & Shots/circ. & Outcome \\
+\midrule
+A  & Rigetti Cepheus-1 (Oct 28) & 4     & $4{\times}10^3$ & crosstalk; refused \\
+B  & IBM \fez{} (Nov 13)        & 4     & $10^4$          & P1--P4 confirmed \\
+C  & IBM \fez{} (Nov 13)        & 8--16 & $10^4$          & rank $Q{+}1$ confirmed \\
+D1 & IBM \fez{} (Nov 15)        & 4     & $10^4$          & ZNE certified \\
+D2 & IBM \fez{} (post-recal.)   & 4     & $10^5$          & ZNE certified \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% =====================================================================
+\section{Results on Quantum Hardware}\label{sec:results}
+
+\Cref{tab:runs} lists our five device runs. Run A accessed Rigetti
+Cepheus-1-108Q through a cloud broker with server-side compilation onto pinned
+qubits. Runs B--D used Qiskit Runtime~\cite{qiskit2024} on IBM's 156-qubit Heron
+r2 processor \fez{}, compiled locally at optimization level zero onto chains
+chosen from live calibration data.
+
+\subsection{Run A: readout crosstalk caught on Rigetti}
+
+On Cepheus-1-108Q, the broker's calibration ranking selected physical qubits 81,
+90, 99, and 100. Placement and bit-order checks passed, but the independence
+test flagged 5 of 20 qubit--context pairs (\cref{fig:context}a). Most notably,
+preparing $\lvert1\rangle$ on qubit 99 alone caused qubit 90 to report $1$ in
+$55\%$ of shots, compared with $1.7\%$ in all-zero calibration; qubits 81 and
+100 also rose to $3.5\%$ and $5.5\%$ from $0.8\%$. Standard calibration misses
+this effect because all qubits are prepared identically. Because tensor-product
+readout does not hold on this chain, our protocol refused all 12 witnessed
+certificates. Without test circuits, the test-free bound would have issued 12
+certificates based on an invalid readout model. By contrast, the same check on
+\fez{} shows uniform sub-percent misread rates across contexts
+(\cref{fig:context}b).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_context.pdf}
+\caption{Per-qubit readout misread rates (\%) across preparation contexts.
+Column ``cal'' is the all-zero calibration; column ``X$j$'' prepares only qubit
+$j$ in $\lvert1\rangle$. Off-diagonal cells show $0\!\to\!1$ misreads on
+unflipped qubits; dashed diagonal cells show $1\!\to\!0$ misreads on the flipped
+qubit. (a)~On Rigetti Cepheus-1-108Q, flipping qubit 99 drives qubit 90's
+misread rate to $55\%$. (b)~On IBM \fez{} (qubits 121--124), rates remain
+consistent across contexts.}
+\label{fig:context}
+\end{figure}
+
+\subsection{Run B: four predictions tested on IBM \fez{}}
+
+On \fez{} (qubits 121--124), we ran 24 circuits at $10^4$ shots each: start and
+end calibrations, the five basis-state tests, five look-alike tests, four
+targets (a product circuit, a 4-qubit GHZ circuit, and two hardware-efficient
+VQE circuits), and gate-folding probes. All 24 circuits executed on the
+requested qubits (P4) and passed the independence test. \Cref{fig:runB} shows
+the remaining three checks:
+
+\textbf{P1 (blind region).} Basis-state tests gave $\eblind=0\%$ on all 12
+target--mode pairs, whereas look-alike tests left $0.6$--$28.7\%$ of the target
+direction unmeasured (\cref{fig:runB}a).
+
+\textbf{P2 (tighter bounds).} Under the $0.02$ drift model, basis-state tests
+shrank the certified error bar by $56.6\%$, $42.3\%$, $38.5\%$, and $10.6\%$
+across the four targets, compared with $0$--$6.3\%$ for look-alike tests
+(\cref{fig:runB}b). Basis-state tests beat look-alike tests in all 12
+target--mode combinations, and on the product target (whose noiseless value is
+known) every certificate covered the actual error.
+
+\textbf{P3 (detecting a misreported calibration).} Using linear programming, we
+found the worst calibration perturbation within $\pm0.02$ per rate that still
+satisfies every look-alike test. That perturbation shifted the four mitigated
+targets by $0.112$, $0.114$, $-0.037$, and $0.056$ ($3.9$, $6.6$, $1.1$, and
+$1.7$ shot-noise standard errors) while keeping every look-alike residual below
+$0.99$ of tolerance. On the GHZ circuit (ideal value $1$), a bias of $0.114$ is
+large enough to distort physical conclusions. All five basis-state tests
+rejected this misreport on every target, with residuals reaching
+$7.6$--$11.1\times$ tolerance (\cref{fig:runB}c).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_runB.pdf}
+\caption{Evaluation on IBM \fez{} (Run B, qubits 121--124, $10^4$ shots per
+circuit). (a)~Unobserved fraction of each target's readout sensitivity (bars:
+mean over calibration modes; whiskers: range). Basis-state tests leave zero
+blind region. (b)~Reduction in certified error bar below the test-free box bound
+in the drift setting ($\epsilon_{\mathrm{cal}}=0.02$). (c)~Response to an
+LP-chosen calibration misreport that passes all look-alike tests: target values
+shift by up to $6.6\sigma$, while basis-state tests fire at $7.6$--$11.1\times$
+their tolerance.}
+\label{fig:runB}
+\end{figure*}
+
+\textbf{Post-hoc adjustment.} Look-alike tests require noisy reference values
+estimated from published gate error rates. At a $\pm100\%$ gate-error margin,
+three look-alike tests failed on honest hardware data; after observing this, we
+widened their margin to $\pm200\%$ so they could participate in the comparison
+above. Basis-state tests need no gate-error model because their ideal parities
+are exact.
+
+\subsection{Run C: scaling to 8, 12, and 16 qubits}
+
+A second \fez{} batch ran basis-state tests, bracketing calibrations, and
+product and GHZ targets at $Q\in\{8,12,16\}$ (57 circuits, $10^4$ shots each).
+Placement, bit ordering, and readout independence passed at all three sizes.
+Computing the singular values of the empirical sensitivity rows across all
+circuits at each $Q$ confirms \cref{thm:vis} directly on hardware: the numerical
+rank is $Q+1$ ($9$, $13$, and $17$), after which the singular values drop to
+machine precision below $10^{-16}$ (\cref{fig:runC}a). At $Q=16$, readout
+verification used $17$ test circuits rather than $2^{16}=65{,}536$
+(\cref{fig:runC}b). In the fresh mode, the tests tightened error bars by
+$37$--$39\%$ (product) and $27$--$30\%$ (GHZ). In the drift mode at $Q=16$, a
+$0.02$ per-rate drift makes the test-free parity bound exceed $1$, and $10^4$
+shots per circuit were insufficient to pull it below $1$; larger registers under
+loose calibration promises require correspondingly more shots.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_runC.pdf}
+\caption{Scaling on IBM \fez{} (Run C). (a)~Relative singular values of the
+measured readout-sensitivity matrices at $Q=8,12,16$, dropping to machine
+precision after index $Q+1$ (dotted lines). (b)~Number of readout test circuits
+($Q+1$) compared with full $2^Q$ confusion-matrix calibration.}
+\label{fig:runC}
+\end{figure}
+
+% =====================================================================
+\section{Certifying Zero-Noise Extrapolation}\label{sec:zne}
+
+\subsection{Error budget for extrapolation}
+
+When ZNE is applied after readout mitigation, errors from readout, shot noise,
+imperfect noise scaling, and polynomial approximation all enter the extrapolated
+value $\hat\mu=\sum_j w_j\hat\mu_j$~\cite{mohammadipour2025,zhang2026}. Write
+$F(c)$ for the readout-free expectation value at true noise scale $c$ and
+$\mu^\star$ for the ideal value. Alongside our readout assumptions, we state two
+device assumptions:
+\emph{(L) Scale accuracy:} folding by nominal factor $c_j$ produces an effective
+scale $\lambda_j$ satisfying $\lvert\lambda_j-c_j\rvert\le\epsilon_{\mathrm{lab}}(c_j-1)$,
+with $\epsilon_{\mathrm{lab}}=0.1$ ($c_1=1$ is unscaled and exact).
+\emph{(B) Extrapolation bias:} $\lvert\mu^\star-\sum_j w_jF(c_j)\rvert\le b$,
+which covers higher-order curvature in $F(c)$ as well as error sources not
+amplified by gate folding. Before running, we set $b=0.01$.
+
+\begin{proposition}[Certified ZNE]\label{prop:zne}
+Under (L), (B), and independent readout, with probability at least $1-\beta$,
+\[
+\lvert\hat\mu-\mu^\star\rvert\le
+\underbrace{\rcal}_{\text{readout}}+\underbrace{\rstat}_{\text{shot noise}}
++\underbrace{\Llab}_{\text{scale error}}+\underbrace{b}_{\text{fit bias}},
+\]
+where $\rcal$ is the dual-certified LP bound of \cref{sec:cert} for the combined
+gradient $\sum_j w_jg_j$, $\rstat=\sum_j\lvert w_j\rvert\tau_j$ sums the weighted
+empirical Bernstein tolerances across scales, and $\Llab$ bounds the shift of a
+quadratic fit across the scale intervals $\lvert\lambda_j-c_j\rvert$.
+\end{proposition}
+\begin{proof}[Proof sketch]
+Split $\hat\mu-\mu^\star$ into four pieces: readout error $\sum_j w_j(\hat\mu_j-\mu_j)$
+bounded by the LP along $\sum_j w_jg_j$, sampling error
+$\sum_j w_j(\mu_j-F(\lambda_j))$ bounded scale by scale, scale-location error
+$\sum_j w_j(F(\lambda_j)-F(c_j))$ bounded by second-order Taylor expansion of
+the quadratic interpolant, and $\sum_j w_jF(c_j)-\mu^\star$ bounded by $b$.
+\end{proof}
+
+Here $\Llab$ is a plug-in estimate: it takes the curve shape from the measured
+values, widened by their shot tolerances, and ignores calibration error in that
+shape, which enters only at second order. Because $b$ is an unmeasured
+assumption, we pair the job with an \emph{alarm circuit}: a two-qubit Bell state
+folded at the same scales $c\in\{1,3,5\}$, whose ideal $\langle Z_0Z_1\rangle$
+is $+1$. If its extrapolated estimate misses $+1$ by more than its own certified
+bound, (L) or (B) has failed on the alarm and all targets in the batch are
+refused. Passing the alarm, however, does not guarantee that (B) holds on deeper
+targets.
+
+\subsection{Hardware runs and bootstrap check}
+
+We ran certified ZNE twice on \fez{} qubits 121--124. Run D1 used $10^4$ shots
+per circuit on the alarm, GHZ, and VQE circuits; Run D2 used $10^5$ shots on the
+alarm and GHZ circuits right after a scheduled IBM recalibration. Every folded
+circuit compiled with $c$ times the base CZ count, and placement and readout
+checks passed.
+
+\begin{table}[t]
+\centering
+\caption{Certified ZNE on IBM \fez{} (fresh calibration mode). ``Fit'' denotes
+$\Llab+b$. Every ZNE error is smaller in magnitude than $\rho$, and the alarm
+circuit passed in both runs.}
+\label{tab:zne}
+\small
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}llrrcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{error vs.\ ideal} & \multicolumn{4}{c}{certified error budget}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-8}
+Run & Circuit & readout & ZNE & $\rcal$ & $\rstat$ & fit & $\rho$ \\
+\midrule
+D1 & alarm & $-0.024$ & $-0.041$ & 0.016 & 0.059 & 0.022 & 0.097 \\
+   & GHZ   & $-0.059$ & $-0.058$ & 0.028 & 0.102 & 0.030 & 0.160 \\
+   & VQE   & $+0.031$ & $+0.043$ & 0.011 & 0.169 & 0.035 & 0.214 \\
+\midrule
+D2 & alarm & $-0.015$ & $-0.019$ & 0.006 & 0.015 & 0.014 & 0.035 \\
+   & GHZ   & $-0.053$ & $-0.039$ & 0.011 & 0.029 & 0.022 & 0.062 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_zne.pdf}
+\caption{Certified ZNE on the 4-qubit GHZ parity on IBM \fez{}. Blue circles:
+readout-corrected values at $c=1,3,5$ ($\pm2$ bootstrap s.e.) with quadratic
+fit. Orange square: zero-noise estimate with certified error bar $\rho$. After
+recalibration (b), a larger share of the error scaled with $c$, so ZNE reduced
+the error from $0.053$ to $0.039$.}
+\label{fig:zne}
+\end{figure}
+
+\textbf{Where the bound held and why.} Every certificate covered the true value
+in both fresh and drift modes (\cref{tab:zne}), and in Run D2 ZNE lowered the
+GHZ error from $0.053$ to $0.039$ (\cref{fig:zne}). Even so, resampling all
+circuits (2000 bootstrap draws, including calibrations) gives ZNE residuals of
+$-0.041\pm0.008$ (alarm) and $-0.058\pm0.013$ (GHZ) in D1, and
+$-0.019\pm0.002$ and $-0.039\pm0.004$ in D2. All four sit $4.5$--$9$ standard
+errors from zero and exceed our declared $b=0.01$. Coverage held only because
+the union-bounded empirical Bernstein term $\rstat$ is six to eight times larger
+than the actual bootstrap standard error (\cref{fig:zne_diag}a).
+
+\textbf{Unscaled error and alarm mismatch.} Two-qubit gate folding only scales
+errors from the repeated two-qubit gates. Fitting a line between $c=1$ and $c=5$
+leaves a scale-independent offset of $-0.049$ on GHZ in D1 (from state
+preparation, single-qubit gates, idle decoherence, or residual readout error)
+that gate-folding ZNE cannot remove; after recalibration in D2, this offset
+dropped to $-0.035$ and ZNE helped more. Based on D1, we projected that at
+$10^5$ shots the alarm would trip before the GHZ bound failed. In D2, however,
+recalibration cut the two-qubit alarm's bias by more than half while cutting the
+four-qubit GHZ bias by only a third. Scaling D2's empirical frequencies to
+higher shot counts (\cref{fig:zne_diag}b) shows that the GHZ certificate would
+fail near $4$--$5\times10^5$ shots, whereas the Bell-pair alarm would not trip
+until $2.4$--$3.2\times10^6$ shots. A single-CZ circuit on two qubits does not
+track the unscaled error of a three-CZ circuit on four qubits.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_zne_diag.pdf}
+\caption{Diagnosis of certified ZNE on IBM \fez{}. (a)~Stacked error-bar
+components compared with actual ZNE error (red bar) and $\pm2$ bootstrap
+standard errors (vertical black bar). Worst-case shot noise $\rstat$ cushions an
+understated $b=0.01$. (b)~Shot-count projection from Run D2 frequencies: the GHZ
+bound drops below the true GHZ error near $4$--$5\times10^5$ shots, well before
+the generic two-qubit alarm trips near $2.4$--$3.2\times10^6$ shots.}
+\label{fig:zne_diag}
+\end{figure*}
+
+\subsection{Structure-matched alarm}
+
+For an alarm to track a target's unscaled error, it must share the target's gate
+structure. We therefore pair each target with a \emph{matched alarm} built with
+the same two-qubit gates on the same physical edges in the same order, folded
+identically, with single-qubit angles rounded so that the noiseless parity is
+$\pm1$ (for GHZ, a phase gate is inserted). Thus look-alike circuits, which
+\cref{sec:vis} showed are poorly suited to readout checks, are well suited to
+bounding gate-folding bias. Rather than guessing $b$, we set $b$ from the
+matched alarm's certified upper bound on its own residual under the stated
+assumption that the target's fit bias does not exceed that of its unit-parity
+matched alarm. This pipeline is implemented, reproduces all earlier numbers on
+saved runs, and passed simulated end-to-end checks; the hardware job (24
+circuits, $3\times10^4$ shots each) has been submitted and is awaiting
+execution.
+
+% =====================================================================
+\section{Related Work}\label{sec:related}
+
+\textbf{Error mitigation and error bounds.} Zero-noise
+extrapolation~\cite{temme2017,li2017,kandala2019,giurgica2020}, probabilistic
+error cancellation (PEC)~\cite{temme2017,endo2018,vandenberg2023}, and
+learning-based regression from near-Clifford data~\cite{czarnik2021,lowe2021,strikis2021}
+are reviewed in~\cite{cai2023} and implemented in packages such
+as Mitiq~\cite{larose2022}. Information-theoretic lower bounds show that
+removing generic noise requires exponential sampling overhead in circuit depth
+or width~\cite{takagi2022,quek2024,tsubouchi2023}. Under non-adversarial noise
+models, Barron et al.~\cite{barron2024} prove CVaR bounds on noise-free
+expectation values on IBM processors up to 127 qubits, and Mohammadipour and
+Li~\cite{mohammadipour2025} derive analytical bias and variance bounds for
+polynomial ZNE. Those works bound physical noise under an assumed model; we
+certify the classical post-processing step when calibration or scaling metadata
+may itself be inaccurate or untrusted.
+
+\textbf{Readout characterization and crosstalk.} Readout errors are commonly
+inverted using tensor-product or correlated confusion matrices~\cite{bravyi2021},
+active-bitstring subspaces~\cite{nation2021}, detector
+tomography~\cite{maciejewski2020}, or twirled measurement~\cite{vandenberg2022},
+and resonator crosstalk in multiplexed superconducting readout is well
+known~\cite{heinsoo2018,maciejewski2021}. Our \cref{thm:vis} addresses a
+different question: which directions in the $2Q$-parameter readout space can
+change a mitigated parity at all, and how few circuits a verifier needs to span
+them.
+
+\textbf{Verification and verifiable mitigation.} Blind and trap-based
+delegation~\cite{bfk2009,fitzsimons2017}, cryptographic classical
+verification~\cite{mahadev2018}, and accreditation~\cite{ferracin2019,ferracin2021}
+verify quantum execution, alongside device benchmarks~\cite{magesan2011,cross2019,eisert2020,gheorghiu2019}.
+Several works combine verification or cryptography with error mitigation.
+Mezher, Mills, and Kashefi~\cite{mezher2022} combine trap-based accreditation
+with post-selection to mitigate errors under honest hardware noise. Closest to
+our threat model, Yang, Kashefi, and Ollivier~\cite{yang2026} verify PEC against
+a malicious server within blind delegated computation, and Lee et
+al.~\cite{lee2026} (Blind-QEM) use zero-knowledge proofs and QPU-signed
+execution logs to keep both user circuits and provider noise models private
+during mitigation, including readout mitigation. Those protocols rely on
+single-qubit preparation by the client~\cite{yang2026} or hardware-signed
+execution logs~\cite{lee2026}; we target a purely classical user with standard
+cloud shot counts and attach a per-result, dual-checkable error bar.
+
+\textbf{Cloud pipeline security and provenance.} Prior work on shared quantum
+clouds has studied crosstalk attacks~\cite{saki2020crosstalk,saki2021survey},
+noise-induced backdoors against ZNE~\cite{chu2026}, and misreported device error rates in
+multi-tenant scheduling~\cite{das2025}. Zhang et al.~\cite{zhang2026} identify
+the calibration trust boundary on IBM Heron hardware and show that ZNE can
+worsen errors when calibration metadata is stale or perturbed, motivating
+certified error bars. Yeniaras and Karimov~\cite{qcivet2026} enforce workflow
+contracts and hash-chained audit logs, while Fern{\'a}ndez-Barrios et
+al.~\cite{fernandez2026} study observational blind spots in hybrid pipelines;
+\cref{thm:vis} gives the exact linear-algebraic form of that blind space for
+tensor-product readout and shows that its forced kernel is harmless.
+
+\textbf{Certifying algorithms.} Proof-carrying code~\cite{necula1997},
+certifying algorithms~\cite{mcconnell2011}, and rigorous LP dual
+bounds~\cite{neumaier2004,jansson2004,moore2009} check untrusted numerical
+solvers cheaply. We are not aware of prior work that attaches a dual-checkable
+worst-case error bar to readout mitigation and zero-noise extrapolation for a
+purely classical client without hardware roots of trust, proves the
+$(Q{+}1)$-dimensional visibility structure of readout test circuits, or tests
+such a certificate on quantum hardware against a misreported calibration.
+
+% =====================================================================
+\section{Limitations and Discussion}\label{sec:limits}
+
+\textbf{Readout independence.} Our readout bound assumes independent per-qubit
+readout errors. When crosstalk violates this assumption, as on Rigetti, the
+independence check catches the violation and refuses to certify, rather than
+certifying under a correlated readout model.
+
+\textbf{Unmeasured ZNE bias.} Our ZNE bound relies on a declared fit bias $b$
+that was too optimistic on both hardware days, with coverage coming from
+statistical slack in $\rstat$. The matched alarm replaces a guessed $b$ with an
+on-device bound, and awaits hardware execution.
+
+\textbf{Time variation and experimental scope.} Each readout run took place on a
+single day, and the recalibration between Runs D1 and D2 shifted the alarm's
+bias by more than a factor of two. In Run B we widened the look-alike gate-noise
+margin from $\pm100\%$ to $\pm200\%$ after seeing honest failures; Run C did not
+include a look-alike arm, and its drift setting at $Q=16$ needed more than
+$10^4$ shots to give a nontrivial parity bound.
+
+\textbf{Out-of-scope attacks and withdrawn results.} Pre-execution circuit
+tampering is outside our model. During development we also found and withdrew
+five earlier simulation results, documented in the accompanying thesis; two
+claimed a non-vanishing noise floor that turned out to come from a missing
+weight factor in a tolerance, diagnosed because adding shots made the check
+fail more often rather than less.
+
+% =====================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+Error-mitigated numbers from a quantum cloud service can be paired with a short
+dual certificate that a user checks in exact arithmetic on a laptop. How tight
+that certified error bar is depends on which test circuits accompany the job.
+For tensor-product readout, only $Q+1$ of the $2Q$ rate directions can change
+any mitigated parity, so $Q+1$ simple basis-state circuits span everything a
+verifier needs and avoid the blind spots of workload-like tests. Across five
+runs on Rigetti and IBM processors, this protocol caught severe readout
+crosstalk, rejected a simulated calibration attack that passed workload-like
+tests, verified the $Q+1$ rank law up to 16 qubits using 17 circuits, and
+exposed where ZNE certification needs structure-matched alarms.
+
+\section*{Data and Code Availability}
+Raw shot counts, analysis code, and figure scripts are available from the
+authors. Running \texttt{make\_figs.py} recomputes all five data figures
+(\cref{fig:context,fig:runB,fig:runC,fig:zne,fig:zne_diag}) directly from the
+saved count files; \cref{fig:overview,fig:geometry} are typeset in \LaTeX.
+
+\section*{Acknowledgment}
+We acknowledge the use of IBM Quantum services and of Rigetti hardware accessed
+through a cloud broker. Views expressed here are those of the authors and do not
+reflect the official policy of IBM, Rigetti, or any cloud provider.
+
+\IEEEtriggeratref{29}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,128 @@
+[
+ {
+  "shots": 10000,
+  "gate_rejects": false,
+  "pair_rho": 0.09651648672611973,
+  "ghz_covered": true,
+  "ghz_rho": 0.1596338319601188,
+  "vqe_covered": true,
+  "vqe_rho": 0.2143728088029212
+ },
+ {
+  "shots": 20000,
+  "gate_rejects": false,
+  "pair_rho": 0.06833865256938527,
+  "ghz_covered": true,
+  "ghz_rho": 0.11183417744858624,
+  "vqe_covered": true,
+  "vqe_rho": 0.15062172773074348
+ },
+ {
+  "shots": 40000,
+  "gate_rejects": false,
+  "pair_rho": 0.050692994192189526,
+  "ghz_covered": true,
+  "ghz_rho": 0.08140286552232527,
+  "vqe_covered": true,
+  "vqe_rho": 0.1082271457563143
+ },
+ {
+  "shots": 60000,
+  "gate_rejects": false,
+  "pair_rho": 0.043464419247230865,
+  "ghz_covered": true,
+  "ghz_rho": 0.06876623832333231,
+  "vqe_covered": true,
+  "vqe_rho": 0.09015775786245428
+ },
+ {
+  "shots": 70000,
+  "gate_rejects": true,
+  "pair_rho": 0.041156840689181524,
+  "ghz_covered": true,
+  "ghz_rho": 0.06469973700313243,
+  "vqe_covered": true,
+  "vqe_rho": 0.0842885623621056
+ },
+ {
+  "shots": 80000,
+  "gate_rejects": true,
+  "pair_rho": 0.039324882050716374,
+  "ghz_covered": true,
+  "ghz_rho": 0.061456035844586296,
+  "vqe_covered": true,
+  "vqe_rho": 0.07958949925506707
+ },
+ {
+  "shots": 90000,
+  "gate_rejects": true,
+  "pair_rho": 0.03782639968772259,
+  "ghz_covered": true,
+  "ghz_rho": 0.058793133293619126,
+  "vqe_covered": true,
+  "vqe_rho": 0.07571873222945286
+ },
+ {
+  "shots": 100000,
+  "gate_rejects": true,
+  "pair_rho": 0.03657210735691343,
+  "ghz_covered": false,
+  "ghz_rho": 0.05655819874392219,
+  "vqe_covered": true,
+  "vqe_rho": 0.07246030235762661
+ },
+ {
+  "shots": 120000,
+  "gate_rejects": true,
+  "pair_rho": 0.03457984837056814,
+  "ghz_covered": false,
+  "ghz_rho": 0.05299243726840814,
+  "vqe_covered": true,
+  "vqe_rho": 0.06724275980695646
+ },
+ {
+  "shots": 160000,
+  "gate_rejects": true,
+  "pair_rho": 0.03183456834654658,
+  "ghz_covered": false,
+  "ghz_rho": 0.04805808530164111,
+  "vqe_covered": true,
+  "vqe_rho": 0.05998326241184053
+ },
+ {
+  "shots": 240000,
+  "gate_rejects": true,
+  "pair_rho": 0.028657049992305686,
+  "ghz_covered": false,
+  "ghz_rho": 0.04231521978488945,
+  "vqe_covered": true,
+  "vqe_rho": 0.051467719932038164
+ },
+ {
+  "shots": 320000,
+  "gate_rejects": true,
+  "pair_rho": 0.02679994437139429,
+  "ghz_covered": false,
+  "ghz_rho": 0.038945008058679564,
+  "vqe_covered": true,
+  "vqe_rho": 0.04635350142178673
+ },
+ {
+  "shots": 400000,
+  "gate_rejects": true,
+  "pair_rho": 0.02553358590615598,
+  "ghz_covered": false,
+  "ghz_rho": 0.03666677765503429,
+  "vqe_covered": true,
+  "vqe_rho": 0.042884550051644314
+ },
+ {
+  "shots": 480000,
+  "gate_rejects": true,
+  "pair_rho": 0.02430198853044313,
+  "ghz_covered": false,
+  "ghz_rho": 0.03499634907486105,
+  "vqe_covered": false,
+  "vqe_rho": 0.04033543943094768
+ }
+]
