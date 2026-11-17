@@ -110,53 +110,67 @@ readout error, zero-noise extrapolation, cloud security
 % =====================================================================
 \section{Introduction}\label{sec:intro}
 
-Present-day quantum processors~\cite{preskill2018} misread qubits a few percent
-of the time and accumulate gate errors as circuits grow deeper. Because full
-fault tolerance is not yet available at useful problem sizes, most experiments
-rely on \emph{error mitigation}: classical post-processing that reduces bias at
-the cost of extra circuit runs and larger statistical variance~\cite{cai2023,temme2017,li2017,endo2018,kim2023}.
-Two methods are widely used. \emph{Readout-error mitigation} estimates per-qubit
-misread rates from calibration circuits and inverts the resulting confusion
+Quantum processors available today make errors at every stage of a
+computation. They misread qubits a few percent of the time, and their gate errors
+accumulate as circuits grow deeper~\cite{preskill2018}. Full fault tolerance is
+not yet available at useful problem sizes, so most experiments rely on
+\emph{error mitigation}: classical post-processing that removes part of the
+bias in a measured value at the cost of extra circuit runs and larger
+statistical spread~\cite{cai2023,temme2017,li2017,endo2018}. Two methods are
+used most often. \emph{Readout-error mitigation} estimates how often each qubit
+is misread from calibration circuits and inverts the resulting confusion
 matrix~\cite{bravyi2021,nation2021,maciejewski2020}. \emph{Zero-noise
-extrapolation} (ZNE) runs a circuit at several intentionally increased noise
-levels, for instance by folding each two-qubit gate $G$ into $GG^{\dagger}G$,
+extrapolation} (ZNE) runs a circuit at several deliberately increased noise
+levels, for example by folding each two-qubit gate $G$ into $GG^{\dagger}G$,
 and fits a curve back to zero noise~\cite{temme2017,kandala2019,giurgica2020}.
+Results obtained this way underpin recent large-scale experiments on
+superconducting hardware~\cite{kim2023}.
 
-\textbf{The trust gap.} When a job runs on a cloud platform, this post-processing
-is often hidden behind an API. The user submits circuits and receives an
-expectation value, while calibration tables, noise-scale labels, and fitting
-choices remain on the server. If calibration metadata has drifted from the
-state of the hardware, or if a bug or adversary perturbs those inputs, the
-output shifts even though every returned file looks internally
-consistent~\cite{zhang2026}. Mitigation also magnifies input errors: three-point
-Richardson extrapolation uses weights whose magnitudes sum to $3.5$, so small
-shifts at the inputs can produce a much larger shift at the output. Existing
-verification protocols~\cite{bfk2009,fitzsimons2017,mahadev2018,gheorghiu2019}
-verify the quantum execution itself, typically with substantial overhead or
-quantum-capable clients, whereas audit-log frameworks~\cite{qcivet2026} record
-what code ran without bounding how much the numerical answer could have moved.
+These methods increasingly run inside cloud services. A user submits circuits
+through an interface and receives an expectation value, while the calibration
+tables, the noise-scaling choices and the fitting code remain on the
+provider's side. This arrangement creates a trust problem. If the calibration
+has drifted away from the state of the hardware, if the software has a bug, or
+if someone inside the service changes one of these inputs, the returned value
+moves even though every file the user receives still looks consistent with the
+others~\cite{zhang2026}. Mitigation also magnifies such errors. Three-point
+Richardson extrapolation, for instance, combines its inputs with weights whose
+magnitudes sum to $3.5$, so a small shift in each input can become a much
+larger shift in the output.
 
-\textbf{Approach.} Following proof-carrying code~\cite{necula1997} and
-certifying algorithms~\cite{mcconnell2011}, we have the service perform the
-optimization and return a short proof that is cheap for the user to check.
-Alongside the mitigated estimate $\hat\mu$, the service returns an error bar
-$\rho$ and a dual multiplier vector $\lambda$ certifying that
-$\lvert\hat\mu-\mu^\star\rvert\le\rho$ for all pipeline deviations within
-user-declared bounds (\cref{fig:overview}). The user recomputes $\rho(\lambda)$
-from the raw counts in exact rational arithmetic. Because any $\lambda\ge0$ gives
-a valid upper bound, an inaccurate or malicious solver can make the error bar
-wider, but cannot make it smaller than the true worst-case shift.
+Existing tools do not close this gap. Protocols for verifying quantum
+computation~\cite{bfk2009,fitzsimons2017,mahadev2018,gheorghiu2019} check the
+quantum execution itself, usually with substantial overhead or with a client
+that can prepare quantum states. Audit-log frameworks~\cite{qcivet2026} record
+which code ran, but they do not bound how far the numerical answer could have
+moved. Rigorous bounds on noise-free expectation values~\cite{barron2024}
+assume a noise model and trust the calibration that feeds it. What is missing
+is a way for an ordinary classical user to determine, after a job has run, how
+far a mitigated number can be from the true value when the mitigation pipeline
+itself may be wrong.
 
-\textbf{Choosing test circuits.} To tighten $\rho$, the user includes \emph{test
-circuits} whose noiseless answers are known in advance. Any pipeline error that
-shifts the target must stay consistent with the observed test results. A
-standard rule of thumb, motivated by trap-circuit verification and
-Clifford-data regression~\cite{czarnik2021,lowe2021}, is to build test circuits
-that resemble the target circuit so that they see similar noise. We show that
-resemblance is the wrong criterion for readout mitigation. What matters is
-whether the test circuits span the parameter directions that can move the
-mitigated output, and for tensor-product readout we find those directions in
-closed form.
+This paper provides such a check. We borrow the idea of proof-carrying
+code~\cite{necula1997} and certifying algorithms~\cite{mcconnell2011}: the
+service does the expensive optimization and returns a short proof that is
+cheap to verify. Alongside the mitigated estimate $\hat\mu$, the service
+returns an error bar $\rho$ and a dual vector $\lambda$ certifying that
+$\lvert\hat\mu-\mu^\star\rvert\le\rho$ for every pipeline deviation within
+limits the user declares in advance (\cref{fig:overview}). The user recomputes
+$\rho(\lambda)$ from the raw counts in exact rational arithmetic. Any
+$\lambda\ge0$ yields a valid upper bound, so an inaccurate or malicious solver
+can make the error bar wider but can never make it smaller than the true
+worst-case shift.
+
+The error bar becomes tighter when the user adds \emph{test circuits} whose
+noiseless answers are known in advance, because any pipeline error that moves
+the target must also stay consistent with the observed test results. The
+usual advice, which comes from trap-based verification and Clifford-data
+regression~\cite{czarnik2021,lowe2021}, is to make test circuits resemble the
+target so that they experience similar noise. We show that for readout
+mitigation this advice points in the wrong direction. What matters is whether
+the test circuits span the parameter directions that can move the mitigated
+output, and for independent readout errors we find those directions in closed
+form.
 
 \textbf{Contributions.}
 \begin{itemize}
@@ -184,6 +198,14 @@ curve-fit bias was exceeded on both days and that a two-qubit alarm circuit
 stopped tracking the four-qubit target after recalibration. We implement a
 structure-matched alarm to address this.
 \end{itemize}
+
+The rest of the paper is organized as follows. \Cref{sec:related} places this
+work among existing results, \cref{sec:background} introduces the notation,
+and \cref{sec:threat} states the threat model. \Cref{sec:cert,sec:vis}
+present the certificate and the visibility theorem, \cref{sec:protocol,sec:results}
+describe the hardware protocol and its results, and \cref{sec:zne} extends the
+certificate to zero-noise extrapolation. \Cref{sec:limits} discusses the
+limitations.
 
 % ----------------------------------------------------------- Figure 1
 \begin{figure*}[t]
@@ -236,7 +258,87 @@ trusted.}
 \end{figure*}
 
 % =====================================================================
-\section{Background}\label{sec:background}
+\section{Related Work}\label{sec:related}
+
+\textbf{Error mitigation and its limits.} Error mitigation has developed into a
+broad family of methods. Zero-noise extrapolation runs a circuit at several
+noise levels and extrapolates back to zero~\cite{temme2017,li2017,kandala2019,giurgica2020}.
+Probabilistic error cancellation (PEC) inverts a learned noise model by
+sampling from a quasi-probability distribution~\cite{temme2017,endo2018,vandenberg2023}.
+Learning-based methods fit a correction from near-Clifford circuits whose ideal
+outputs can be computed classically~\cite{czarnik2021,lowe2021,strikis2021}.
+These methods are reviewed in~\cite{cai2023} and implemented in software such
+as Mitiq~\cite{larose2022}. Theoretical work has also established what
+mitigation cannot do: removing generic noise requires a sampling cost that
+grows exponentially with circuit depth or width~\cite{takagi2022,quek2024,tsubouchi2023}.
+All of this work assumes that the classical pipeline that applies the
+mitigation is correct.
+
+\textbf{Rigorous bounds on mitigated values.} A smaller body of work gives
+provable error bounds rather than point estimates. Barron et
+al.~\cite{barron2024} derive upper and lower bounds on noise-free expectation
+values from noisy samples and demonstrate them on IBM processors with up to 127
+qubits. Mohammadipour and Li~\cite{mohammadipour2025} derive bias and variance
+bounds for polynomial zero-noise extrapolation. Both results hold under an
+assumed physical noise model and take the calibration data as given. Our
+certificate addresses a different question: how far the output of the
+classical mitigation step can move when the calibration or the noise-scale
+metadata may themselves be wrong.
+
+\textbf{Readout characterization.} Readout errors are usually corrected by
+inverting a tensor-product or correlated confusion matrix~\cite{bravyi2021},
+by restricting the inversion to the observed bitstrings~\cite{nation2021}, by
+detector tomography~\cite{maciejewski2020}, or by twirling the
+measurement~\cite{vandenberg2022}. It is also well known that multiplexed
+readout in superconducting devices produces crosstalk between
+qubits~\cite{heinsoo2018,maciejewski2021}. These works aim to estimate the
+readout errors as accurately as possible. Our visibility theorem asks instead
+which directions in the $2Q$-dimensional space of readout rates can change a
+mitigated parity at all, and how few circuits a verifier needs in order to
+cover them.
+
+\textbf{Verification and verifiable mitigation.} Verification of quantum
+computation has a long history, including blind and trap-based
+delegation~\cite{bfk2009,fitzsimons2017}, classical verification under
+cryptographic assumptions~\cite{mahadev2018}, and accreditation of the outputs
+of noisy devices~\cite{ferracin2019,ferracin2021}; surveys and related
+benchmarks appear in~\cite{gheorghiu2019,eisert2020,magesan2011,cross2019}.
+Several recent works combine verification with error mitigation. Mezher,
+Mills, and Kashefi~\cite{mezher2022} use trap-based accreditation to
+post-select good runs under non-adversarial noise. Yang, Kashefi, and
+Ollivier~\cite{yang2026} verify PEC against a fully malicious server within
+blind delegated computation, which requires the client to prepare single
+qubits. Lee et al.~\cite{lee2026} use zero-knowledge proofs and signed
+execution logs to keep user circuits and provider noise models private during
+mitigation. These protocols secure the quantum execution and need capabilities
+beyond a classical client. Our work assumes that the shots were genuinely
+taken and checks the classical post-processing applied to them, using only
+standard cloud outputs and a classical computer.
+
+\textbf{Security of quantum cloud pipelines.} Research on shared quantum clouds
+has studied crosstalk between tenants~\cite{saki2020crosstalk,saki2021survey},
+noise-induced backdoors against zero-noise extrapolation~\cite{chu2026}, and
+misreported device error rates in multi-tenant scheduling~\cite{das2025}.
+Zhang et al.~\cite{zhang2026} describe the calibration trust boundary on IBM
+Heron hardware and show that zero-noise extrapolation can make results worse
+when calibration metadata is stale or perturbed. Yeniaras and
+Karimov~\cite{qcivet2026} enforce workflow contracts with hash-chained audit
+logs, and Fern\'andez-Barrios et al.~\cite{fernandez2026} study what
+observers of a hybrid pipeline cannot distinguish. These works identify the
+risk; our certificate puts a number on it. For tensor-product readout,
+\cref{thm:vis} also gives the exact linear-algebraic form of the blind space
+and shows that the part no test can see cannot change any result.
+
+\textbf{Certifying algorithms.} Proof-carrying code~\cite{necula1997},
+certifying algorithms~\cite{mcconnell2011}, and rigorous dual bounds for linear
+programming~\cite{neumaier2004,jansson2004,moore2009} let a user check the
+output of an untrusted numerical solver cheaply. We apply this idea to error
+mitigation. We are not aware of prior work that attaches a dual-checkable
+worst-case error bar to readout mitigation and zero-noise extrapolation for a
+purely classical client, characterizes which test circuits such a certificate
+needs, or tests it on quantum hardware against a misreported calibration.
+
+\section{Background and Notation}\label{sec:background}
 
 \textbf{Readout errors.} For qubit $q$, let $p_0^{(q)}$ be the probability of
 reading $1$ when $\lvert0\rangle$ was prepared, and $p_1^{(q)}$ the probability
@@ -829,70 +931,6 @@ circuits, $3\times10^4$ shots each) has been submitted and is awaiting
 execution.
 
 % =====================================================================
-\section{Related Work}\label{sec:related}
-
-\textbf{Error mitigation and error bounds.} Zero-noise
-extrapolation~\cite{temme2017,li2017,kandala2019,giurgica2020}, probabilistic
-error cancellation (PEC)~\cite{temme2017,endo2018,vandenberg2023}, and
-learning-based regression from near-Clifford data~\cite{czarnik2021,lowe2021,strikis2021}
-are reviewed in~\cite{cai2023} and implemented in packages such
-as Mitiq~\cite{larose2022}. Information-theoretic lower bounds show that
-removing generic noise requires exponential sampling overhead in circuit depth
-or width~\cite{takagi2022,quek2024,tsubouchi2023}. Under non-adversarial noise
-models, Barron et al.~\cite{barron2024} prove CVaR bounds on noise-free
-expectation values on IBM processors up to 127 qubits, and Mohammadipour and
-Li~\cite{mohammadipour2025} derive analytical bias and variance bounds for
-polynomial ZNE. Those works bound physical noise under an assumed model; we
-certify the classical post-processing step when calibration or scaling metadata
-may itself be inaccurate or untrusted.
-
-\textbf{Readout characterization and crosstalk.} Readout errors are commonly
-inverted using tensor-product or correlated confusion matrices~\cite{bravyi2021},
-active-bitstring subspaces~\cite{nation2021}, detector
-tomography~\cite{maciejewski2020}, or twirled measurement~\cite{vandenberg2022},
-and resonator crosstalk in multiplexed superconducting readout is well
-known~\cite{heinsoo2018,maciejewski2021}. Our \cref{thm:vis} addresses a
-different question: which directions in the $2Q$-parameter readout space can
-change a mitigated parity at all, and how few circuits a verifier needs to span
-them.
-
-\textbf{Verification and verifiable mitigation.} Blind and trap-based
-delegation~\cite{bfk2009,fitzsimons2017}, cryptographic classical
-verification~\cite{mahadev2018}, and accreditation~\cite{ferracin2019,ferracin2021}
-verify quantum execution, alongside device benchmarks~\cite{magesan2011,cross2019,eisert2020,gheorghiu2019}.
-Several works combine verification or cryptography with error mitigation.
-Mezher, Mills, and Kashefi~\cite{mezher2022} combine trap-based accreditation
-with post-selection to mitigate errors under non-adversarial hardware noise. Closest to
-our threat model, Yang, Kashefi, and Ollivier~\cite{yang2026} verify PEC against
-a malicious server within blind delegated computation, and Lee et
-al.~\cite{lee2026} (Blind-QEM) use zero-knowledge proofs and QPU-signed
-execution logs to keep both user circuits and provider noise models private
-during mitigation, including readout mitigation. Those protocols rely on
-single-qubit preparation by the client~\cite{yang2026} or hardware-signed
-execution logs~\cite{lee2026}; we target a purely classical user with standard
-cloud shot counts and attach a per-result, dual-checkable error bar.
-
-\textbf{Cloud pipeline security and provenance.} Prior work on shared quantum
-clouds has studied crosstalk attacks~\cite{saki2020crosstalk,saki2021survey},
-noise-induced backdoors against ZNE~\cite{chu2026}, and misreported device error rates in
-multi-tenant scheduling~\cite{das2025}. Zhang et al.~\cite{zhang2026} identify
-the calibration trust boundary on IBM Heron hardware and show that ZNE can
-worsen errors when calibration metadata is stale or perturbed, motivating
-certified error bars. Yeniaras and Karimov~\cite{qcivet2026} enforce workflow
-contracts and hash-chained audit logs, while Fern{\'a}ndez-Barrios et
-al.~\cite{fernandez2026} study observational blind spots in hybrid pipelines;
-\cref{thm:vis} gives the exact linear-algebraic form of that blind space for
-tensor-product readout and shows that its forced kernel is harmless.
-
-\textbf{Certifying algorithms.} Proof-carrying code~\cite{necula1997},
-certifying algorithms~\cite{mcconnell2011}, and rigorous LP dual
-bounds~\cite{neumaier2004,jansson2004,moore2009} check untrusted numerical
-solvers cheaply. We are not aware of prior work that attaches a dual-checkable
-worst-case error bar to readout mitigation and zero-noise extrapolation for a
-purely classical client without hardware roots of trust, proves the
-$(Q{+}1)$-dimensional visibility structure of readout test circuits, or tests
-such a certificate on quantum hardware against a misreported calibration.
-
 % =====================================================================
 \section{Limitations and Discussion}\label{sec:limits}
 
@@ -933,12 +971,6 @@ runs on Rigetti and IBM processors, this protocol caught severe readout
 crosstalk, rejected a simulated calibration attack that passed workload-like
 tests, verified the $Q+1$ rank law up to 16 qubits using 17 circuits, and
 exposed where ZNE certification needs structure-matched alarms.
-
-\section*{Data and Code Availability}
-Raw shot counts, analysis code, and figure scripts are available from the
-authors. Running \texttt{make\_figs.py} recomputes all five data figures
-(\cref{fig:context,fig:runB,fig:runC,fig:zne,fig:zne_diag}) directly from the
-saved count files; \cref{fig:overview,fig:geometry} are typeset in \LaTeX.
 
 \section*{Acknowledgment}
 We acknowledge the use of IBM Quantum services and of Rigetti hardware accessed
